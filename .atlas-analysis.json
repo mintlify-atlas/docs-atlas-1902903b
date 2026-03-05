@@ -1,0 +1,100 @@
+{
+  "projectType": "saas",
+  "projectName": "SpendWisely George",
+  "projectDescription": "AI-powered personal finance management platform with bank sync, expense tracking, and investment portfolio monitoring.",
+  "theme": "mint",
+  "primaryColor": "#3b82f6",
+  "lightColor": "#60a5fa",
+  "darkColor": "#2563eb",
+  "navigation": {
+    "tabs": [
+      {
+        "tab": "Documentation",
+        "groups": [
+          {
+            "group": "Get Started",
+            "pages": [
+              "introduction",
+              "quickstart",
+              "installation"
+            ]
+          },
+          {
+            "group": "Core Features",
+            "pages": [
+              "features/expense-tracking",
+              "features/ai-assistant",
+              "features/bank-sync",
+              "features/portfolio-tracking",
+              "features/budgeting"
+            ]
+          },
+          {
+            "group": "Integrations",
+            "pages": [
+              "integrations/fold-money",
+              "integrations/google-sheets",
+              "integrations/gemini-ai",
+              "integrations/mfapi"
+            ]
+          },
+          {
+            "group": "Deployment",
+            "pages": [
+              "deployment/github-pages",
+              "deployment/local-setup",
+              "deployment/cloud-deployment"
+            ]
+          }
+        ]
+      },
+      {
+        "tab": "API Reference",
+        "groups": [
+          {
+            "group": "Backend API",
+            "pages": [
+              "api/overview",
+              "api/authentication",
+              "api/transactions",
+              "api/portfolio",
+              "api/holdings"
+            ]
+          },
+          {
+            "group": "Google Apps Script",
+            "pages": [
+              "api/google-script/setup",
+              "api/google-script/endpoints"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "keyFeatures": [
+    "AI-powered expense tracking with natural language input",
+    "Bank account aggregation via Fold Money integration",
+    "Mutual fund portfolio tracking with real-time NAV updates",
+    "Voice input for hands-free expense entry",
+    "Daily budget monitoring with visual progress tracking",
+    "Privacy mode for sensitive financial data",
+    "Google Sheets backend for data persistence",
+    "Progressive Web App (PWA) support"
+  ],
+  "publicApiSurface": [
+    "POST /api/fold/login - Initiate Fold Money OTP login",
+    "POST /api/fold/verify - Verify OTP and authenticate",
+    "GET /api/fold/status - Check authentication status",
+    "GET /api/transactions - Fetch bank transactions",
+    "POST /api/sync - Sync transactions from Fold Money",
+    "GET /api/portfolio - Get mutual fund portfolio value",
+    "GET /api/holdings - Retrieve saved mutual fund holdings",
+    "POST /api/holdings - Save mutual fund holdings",
+    "doGet() - Google Script: Fetch expenses and balance",
+    "doPost({action: 'process_text'}) - Google Script: AI-powered expense processing",
+    "doPost({action: 'add'}) - Google Script: Add expense manually",
+    "doPost({action: 'delete'}) - Google Script: Delete transaction",
+    "doPost({action: 'save_settings'}) - Google Script: Save user settings"
+  ]
+}
