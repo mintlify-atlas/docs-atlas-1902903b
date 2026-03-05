@@ -1,0 +1,579 @@
+---
+title: 'Cloud Deployment'
+description: 'Deploy SpendWisely George to Render, Railway, or other cloud platforms'
+---
+
+## Overview
+
+Deploying to a cloud platform provides **24/7 availability** with all features enabled. This guide covers deploying to Render and Railway, plus general instructions for any platform supporting Python applications.
+
+<Check>
+  Cloud deployment enables bank sync, mutual funds, and persistent settings accessible from anywhere.
+</Check>
+
+## Platform Comparison
+
+| Platform | Free Tier | Auto-Sleep | Persistent Storage | Best For |
+|----------|-----------|------------|-------------------|----------|
+| **Render** | 750 hrs/month | Yes (15 min idle) | Requires paid tier | Production |
+| **Railway** | $5 free credit | No | Yes | Development |
+| **Heroku** | Deprecated | - | - | Not recommended |
+| **Fly.io** | 3 VMs free | No | Yes | Global deployment |
+
+<Warning>
+  **Important**: Most free tiers have auto-sleep. The Unfold binary and database will reset on restart unless you configure persistent storage.
+</Warning>
+
+## Render Deployment
+
+Render is recommended for production due to its simplicity and reliability.
+
+### Prerequisites
+
+<Steps>
+  <Step title="Create Render Account">
+    Sign up at [render.com](https://render.com)
+  </Step>
+
+  <Step title="Prepare Repository">
+    Your repository must be on GitHub, GitLab, or Bitbucket.
+  </Step>
+</Steps>
+
+### Deployment Steps
+
+<Steps>
+  <Step title="Create Web Service">
+    1. In Render Dashboard, click **New** → **Web Service**
+    2. Connect your repository
+    3. Select branch: `main`
+  </Step>
+
+  <Step title="Configure Service">
+    **Basic Settings:**
+    - **Name**: `spendwisely-george`
+    - **Environment**: `Python 3`
+    - **Region**: Choose closest to your location
+    - **Branch**: `main`
+    
+    **Build Settings:**
+    - **Build Command**:
+      ```bash
+      pip install fastapi uvicorn pyyaml requests
+      ```
+    
+    - **Start Command**:
+      ```bash
+      python server.py
+      ```
+  </Step>
+
+  <Step title="Configure Environment Variables">
+    Add these in the **Environment** section:
+    
+    ```bash
+    PORT=10000  # Render default port
+    PYTHON_VERSION=3.11
+    ```
+    
+    <Note>
+      Render automatically sets `PORT`. The server reads it via `os.environ.get("PORT", 8000)` (server.py:240).
+    </Note>
+  </Step>
+
+  <Step title="Deploy">
+    Click **Create Web Service**. Render will:
+    1. Clone your repository
+    2. Install dependencies
+    3. Start the server
+    4. Provide a public URL: `https://spendwisely-george.onrender.com`
+  </Step>
+</Steps>
+
+### Persistent Storage on Render
+
+<Warning>
+  By default, Render's free tier does **not** persist files between deploys. Your `unfold_config.yaml`, `db.sqlite`, and `holdings.json` will be lost on restart.
+</Warning>
+
+**Solutions:**
+
+<Tabs>
+  <Tab title="Persistent Disk (Paid)">
+    Render's Persistent Disk feature (requires paid plan):
+    
+    1. In service settings, add a **Disk**
+    2. Mount path: `/opt/render/project/data`
+    3. Update `server.py` to use disk paths:
+    
+    ```python
+    DATA_DIR = os.environ.get("DATA_DIR", ".")
+    UNFOLD_CONFIG = f"{DATA_DIR}/unfold_config.yaml"
+    DB_PATH = f"{DATA_DIR}/unfold/db.sqlite"
+    HOLDINGS_FILE = f"{DATA_DIR}/holdings.json"
+    ```
+    
+    4. Set environment variable:
+    ```bash
+    DATA_DIR=/opt/render/project/data
+    ```
+  </Tab>
+
+  <Tab title="External Database">
+    Use a managed PostgreSQL database instead of SQLite:
+    
+    1. Create a PostgreSQL database on Render
+    2. Modify `server.py` to use PostgreSQL instead of SQLite
+    3. Store config in environment variables instead of YAML
+    
+    <Note>
+      This requires significant code changes and is beyond the current implementation.
+    </Note>
+  </Tab>
+
+  <Tab title="Re-login After Sleep">
+    **Simplest approach**: Accept that you'll need to re-authenticate after service restarts.
+    
+    - Keep your Fold credentials handy
+    - Re-login via the web UI when the service wakes
+    - Manual expense tracking via Google Sheets continues to work
+  </Tab>
+</Tabs>
+
+### Render Configuration File
+
+Create `render.yaml` in your repository root for infrastructure-as-code:
+
+```yaml render.yaml
+services:
+  - type: web
+    name: spendwisely-george
+    env: python
+    region: oregon
+    plan: free
+    branch: main
+    buildCommand: pip install fastapi uvicorn pyyaml requests
+    startCommand: python server.py
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.11
+```
+
+Deploy with:
+```bash
+render blueprint sync
+```
+
+## Railway Deployment
+
+Railway offers simpler setup with better free tier storage.
+
+<Steps>
+  <Step title="Create Railway Project">
+    1. Sign up at [railway.app](https://railway.app)
+    2. Click **New Project** → **Deploy from GitHub repo**
+    3. Select your repository
+  </Step>
+
+  <Step title="Configure Service">
+    Railway auto-detects Python. Verify settings:
+    
+    **Build:**
+    ```bash
+    pip install -r requirements.txt
+    ```
+    
+    **Start:**
+    ```bash
+    python server.py
+    ```
+  </Step>
+
+  <Step title="Create requirements.txt">
+    Add to your repository:
+    
+    ```txt requirements.txt
+    fastapi==0.109.0
+    uvicorn[standard]==0.27.0
+    pyyaml==6.0.1
+    requests==2.31.0
+    ```
+  </Step>
+
+  <Step title="Set Environment Variables">
+    In Railway dashboard:
+    
+    ```bash
+    PORT=8000  # Optional, Railway auto-assigns
+    ```
+  </Step>
+
+  <Step title="Deploy">
+    Railway auto-deploys on push. Get your URL:
+    ```
+    https://spendwiselygeorge-production.up.railway.app
+    ```
+  </Step>
+</Steps>
+
+### Railway Persistent Storage
+
+<Check>
+  Railway provides **persistent volumes** on all tiers, including free.
+</Check>
+
+1. In Railway dashboard, go to **Volumes**
+2. Add volume:
+   - **Mount path**: `/app/data`
+   - **Size**: 1GB
+
+3. Update `server.py`:
+```python
+DATA_DIR = os.environ.get("DATA_DIR", ".")
+UNFOLD_CONFIG = f"{DATA_DIR}/unfold_config.yaml"
+DB_PATH = f"{DATA_DIR}/unfold/db.sqlite"
+HOLDINGS_FILE = f"{DATA_DIR}/holdings.json"
+```
+
+4. Set environment variable:
+```bash
+DATA_DIR=/app/data
+```
+
+## Fly.io Deployment
+
+For global edge deployment with automatic region routing.
+
+<Steps>
+  <Step title="Install Flyctl">
+    ```bash
+    curl -L https://fly.io/install.sh | sh
+    flyctl auth login
+    ```
+  </Step>
+
+  <Step title="Create Dockerfile">
+    ```dockerfile Dockerfile
+    FROM python:3.11-slim
+    
+    WORKDIR /app
+    
+    # Copy application files
+    COPY server.py index.html manifest.json sw.js ./
+    COPY unfold ./unfold
+    
+    # Install dependencies
+    RUN pip install --no-cache-dir fastapi uvicorn pyyaml requests
+    
+    # Ensure unfold binary is executable
+    RUN chmod +x unfold/unfold
+    
+    # Create data directory
+    RUN mkdir -p /data && echo '[]' > /data/holdings.json
+    
+    # Expose port
+    EXPOSE 8080
+    
+    # Start server
+    CMD ["python", "server.py"]
+    ```
+  </Step>
+
+  <Step title="Initialize Fly App">
+    ```bash
+    flyctl launch
+    # Follow prompts:
+    # App name: spendwisely-george
+    # Region: Choose closest
+    # Deploy now: Yes
+    ```
+  </Step>
+
+  <Step title="Configure fly.toml">
+    ```toml fly.toml
+    app = "spendwisely-george"
+    primary_region = "sin"
+    
+    [build]
+    
+    [http_service]
+      internal_port = 8000
+      force_https = true
+      auto_stop_machines = true
+      auto_start_machines = true
+      min_machines_running = 0
+    
+    [[mounts]]
+      source = "data"
+      destination = "/data"
+    
+    [env]
+      PORT = "8000"
+      DATA_DIR = "/data"
+    ```
+  </Step>
+
+  <Step title="Create Volume">
+    ```bash
+    flyctl volumes create data --size 1
+    ```
+  </Step>
+
+  <Step title="Deploy">
+    ```bash
+    flyctl deploy
+    ```
+    
+    Access at: `https://spendwisely-george.fly.dev`
+  </Step>
+</Steps>
+
+## Unfold Binary Considerations
+
+<Warning>
+  The pre-built Unfold binary (`unfold/unfold`) is compiled for **Linux x86_64**. Ensure your cloud platform matches this architecture.
+</Warning>
+
+### Architecture Compatibility
+
+| Platform | Default Architecture | Compatible? |
+|----------|---------------------|-------------|
+| Render | Linux x86_64 | ✓ Yes |
+| Railway | Linux x86_64 | ✓ Yes |
+| Fly.io | Linux x86_64 (default) | ✓ Yes |
+| AWS Lambda | Custom runtime | ⚠️ Requires layer |
+
+### Building for ARM (Apple Silicon)
+
+If deploying to ARM-based platforms:
+
+```bash
+cd unfold
+
+# Install Go cross-compilation tools
+go install github.com/mitchellh/gox@latest
+
+# Build for Linux ARM64
+GOOS=linux GOARCH=arm64 go build -o unfold-arm64 main.go
+```
+
+## Environment Variables Reference
+
+### Required
+
+None - all configuration is file-based by default.
+
+### Optional
+
+```bash
+# Server Configuration
+PORT=8000                    # Server port (auto-set by most platforms)
+
+# Custom Paths (for persistent storage)
+DATA_DIR=/app/data          # Base directory for data files
+UNFOLD_BINARY=/app/unfold/unfold
+UNFOLD_CONFIG=/app/data/unfold_config.yaml
+DB_PATH=/app/data/db.sqlite
+HOLDINGS_FILE=/app/data/holdings.json
+```
+
+## Post-Deployment Setup
+
+<Steps>
+  <Step title="Access Your App">
+    Visit the deployed URL provided by your platform.
+  </Step>
+
+  <Step title="Login to Fold">
+    1. Go to **Settings** → **Bank Sync**
+    2. Enter phone number and verify OTP
+    3. The server saves tokens to `unfold_config.yaml`
+  </Step>
+
+  <Step title="Sync Transactions">
+    Click **Sync** in the Transactions tab. First sync may take 1-2 minutes.
+  </Step>
+
+  <Step title="Configure Google Script (Optional)">
+    Update the Google Apps Script URL in `index.html` if using manual expense tracking.
+  </Step>
+</Steps>
+
+## Monitoring and Logs
+
+<Tabs>
+  <Tab title="Render">
+    ```bash
+    # View logs in dashboard or via CLI
+    render logs -s spendwisely-george
+    
+    # Tail live logs
+    render logs -s spendwisely-george --tail
+    ```
+  </Tab>
+
+  <Tab title="Railway">
+    Logs are available in the Railway dashboard under **Deployments** → **Logs**.
+    
+    Filter by:
+    - Build logs
+    - Runtime logs
+    - Error logs
+  </Tab>
+
+  <Tab title="Fly.io">
+    ```bash
+    # View recent logs
+    flyctl logs
+    
+    # Stream logs
+    flyctl logs --tail
+    ```
+  </Tab>
+</Tabs>
+
+## Troubleshooting
+
+<AccordionGroup>
+  <Accordion title="Server fails to start: 'Address already in use'">
+    **Cause**: `PORT` environment variable not set correctly
+    
+    **Solution**: Remove hardcoded port in `server.py`. It should be:
+    ```python
+    port = int(os.environ.get("PORT", 8000))
+    ```
+  </Accordion>
+
+  <Accordion title="Unfold binary not found after deployment">
+    **Cause**: Binary not committed to repository or incorrect path
+    
+    **Solution**:
+    1. Ensure `unfold/unfold` is in your repo (check `.gitignore`)
+    2. Verify permissions:
+       ```bash
+       chmod +x unfold/unfold
+       git add unfold/unfold
+       git commit -m "Add unfold binary"
+       ```
+  </Accordion>
+
+  <Accordion title="Database resets on every deployment">
+    **Cause**: No persistent storage configured
+    
+    **Solution**: See platform-specific persistent storage sections above.
+  </Accordion>
+
+  <Accordion title="CORS errors from frontend">
+    **Cause**: Frontend trying to access different domain
+    
+    **Solution**: The server allows all origins (server.py:23-28). If still blocked:
+    ```python
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=["*"],
+        allow_credentials=True,  # Add this
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
+    ```
+  </Accordion>
+
+  <Accordion title="Mutual fund API calls fail">
+    **Cause**: Outbound HTTPS blocked or API rate limiting
+    
+    **Solution**:
+    - Check platform firewall settings
+    - Add retry logic in `server.py:213`
+    - Consider caching NAV data
+  </Accordion>
+</AccordionGroup>
+
+## Security Best Practices
+
+<Warning>
+  The current implementation has security limitations for production use:
+</Warning>
+
+### Current Vulnerabilities
+
+1. **No authentication** - Anyone with the URL can access the app
+2. **CORS allows all origins** - Open to CSRF attacks
+3. **Tokens stored in plaintext** - `unfold_config.yaml` is not encrypted
+
+### Recommended Improvements
+
+<Steps>
+  <Step title="Add Authentication">
+    Implement basic auth or OAuth:
+    
+    ```python
+    from fastapi.security import HTTPBasic, HTTPBasicCredentials
+    import secrets
+    
+    security = HTTPBasic()
+    
+    def verify_credentials(credentials: HTTPBasicCredentials):
+        username_correct = secrets.compare_digest(
+            credentials.username, os.environ.get("AUTH_USERNAME")
+        )
+        password_correct = secrets.compare_digest(
+            credentials.password, os.environ.get("AUTH_PASSWORD")
+        )
+        return username_correct and password_correct
+    ```
+  </Step>
+
+  <Step title="Restrict CORS">
+    Update allowed origins:
+    
+    ```python
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=[
+            "https://your-domain.com",
+            "http://localhost:8000"
+        ],
+        allow_methods=["GET", "POST"],
+        allow_headers=["*"],
+    )
+    ```
+  </Step>
+
+  <Step title="Encrypt Sensitive Data">
+    Use environment variables for tokens instead of YAML files:
+    
+    ```python
+    FOLD_ACCESS_TOKEN = os.environ.get("FOLD_ACCESS_TOKEN")
+    FOLD_REFRESH_TOKEN = os.environ.get("FOLD_REFRESH_TOKEN")
+    ```
+  </Step>
+</Steps>
+
+## Cost Estimation
+
+### Free Tier Limits
+
+| Platform | Monthly Cost | Limitations |
+|----------|--------------|-------------|
+| Render Free | $0 | 750 hrs, sleeps after 15 min idle, no persistent disk |
+| Railway Free | $0 ($5 credit) | ~23 days runtime, persistent storage included |
+| Fly.io Free | $0 | 3 shared-cpu VMs, 160GB bandwidth, 3GB storage |
+
+### Paid Tier Recommendations
+
+For production use:
+
+- **Render Starter**: $7/month (persistent disk, no sleep, 24/7 uptime)
+- **Railway Pro**: $20/month (unlimited projects, priority support)
+- **Fly.io Paid**: ~$5/month (1 dedicated VM + volume)
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="API Reference" icon="code" href="/api/overview">
+    Explore all available endpoints
+  </Card>
+  <Card title="Local Setup" icon="laptop" href="/deployment/local-setup">
+    Run SpendWisely George on your local machine
+  </Card>
+</CardGroup>

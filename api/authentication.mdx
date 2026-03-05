@@ -1,0 +1,258 @@
+---
+title: 'Authentication'
+description: 'Fold Money OTP login flow and token management'
+---
+
+## Overview
+
+SpendWisely George uses Fold Money's OTP-based authentication system. The authentication flow involves requesting an OTP via SMS, verifying the OTP, and storing the resulting access and refresh tokens locally.
+
+## Authentication Flow
+
+<Steps>
+  <Step title="Request OTP">
+    Send the user's phone number to initiate OTP delivery
+  </Step>
+  <Step title="Verify OTP">
+    Submit the received OTP code for verification
+  </Step>
+  <Step title="Token Storage">
+    Access and refresh tokens are automatically saved to `unfold_config.yaml`
+  </Step>
+</Steps>
+
+## Request OTP
+
+<Note>
+This endpoint triggers Fold Money to send an OTP via SMS to the provided phone number.
+</Note>
+
+<ParamField path="/api/fold/login" type="POST">
+  Initiates the OTP authentication flow
+</ParamField>
+
+### Request Body
+
+<ParamField body="phone" type="string" required>
+  Phone number in format `+91XXXXXXXXXX` or `XXXXXXXXXX` (will auto-prefix +91)
+</ParamField>
+
+### Example Request
+
+```bash
+curl -X POST http://localhost:8000/api/fold/login \
+  -H "Content-Type: application/json" \
+  -d '{"phone": "9876543210"}'
+```
+
+### Response
+
+<ResponseField name="status" type="string">
+  Always returns `"otp_sent"` on success
+</ResponseField>
+
+```json
+{
+  "status": "otp_sent"
+}
+```
+
+### Error Response
+
+```json
+{
+  "detail": "Connection error or API failure message"
+}
+```
+
+<ResponseField name="detail" type="string">
+  Error message when OTP request fails (400 status code)
+</ResponseField>
+
+---
+
+## Verify OTP
+
+<ParamField path="/api/fold/verify" type="POST">
+  Verifies the OTP and stores authentication tokens
+</ParamField>
+
+### Request Body
+
+<ParamField body="phone" type="string" required>
+  Same phone number used in the login request
+</ParamField>
+
+<ParamField body="otp" type="string" required>
+  6-digit OTP code received via SMS
+</ParamField>
+
+### Example Request
+
+```bash
+curl -X POST http://localhost:8000/api/fold/verify \
+  -H "Content-Type: application/json" \
+  -d '{"phone": "9876543210", "otp": "123456"}'
+```
+
+### Response
+
+<ResponseField name="status" type="string">
+  Returns `"success"` when OTP is verified and tokens are saved
+</ResponseField>
+
+```json
+{
+  "status": "success"
+}
+```
+
+### Error Responses
+
+**Invalid OTP:**
+```json
+{
+  "detail": "Verification failed: Invalid OTP"
+}
+```
+
+**Invalid Response from Fold:**
+```json
+{
+  "detail": "Invalid response from Fold"
+}
+```
+
+<ResponseField name="detail" type="string">
+  Error message describing verification failure (400 status code)
+</ResponseField>
+
+---
+
+## Check Authentication Status
+
+<ParamField path="/api/fold/status" type="GET">
+  Checks if user is currently authenticated
+</ParamField>
+
+### Example Request
+
+```bash
+curl http://localhost:8000/api/fold/status
+```
+
+### Response
+
+<ResponseField name="logged_in" type="boolean">
+  `true` if valid access token exists in config, `false` otherwise
+</ResponseField>
+
+```json
+{
+  "logged_in": true
+}
+```
+
+---
+
+## Token Management
+
+### Storage Location
+
+Tokens are stored in `unfold_config.yaml` in the application root:
+
+```yaml
+token:
+  access: "eyJhbGciOiJIUzI1NiIs..."
+  refresh: "eyJhbGciOiJIUzI1NiIs..."
+fold_user:
+  uuid: "user-uuid-here"
+device_hash: "python-client-a1b2c3d4"
+```
+
+### Token Format
+
+<ParamField path="access_token" type="string">
+  JWT token used for authenticating requests to Fold Money API
+</ParamField>
+
+<ParamField path="refresh_token" type="string">
+  JWT token used to obtain new access tokens when they expire
+</ParamField>
+
+<ParamField path="uuid" type="string">
+  Unique user identifier from Fold Money
+</ParamField>
+
+### Device Hash
+
+A random device hash is generated during verification:
+
+```python
+"python-client-" + os.urandom(4).hex()
+```
+
+Example: `python-client-7f3e9a2c`
+
+---
+
+## Phone Number Formatting
+
+The API automatically formats phone numbers:
+
+<CodeGroup>
+```python Input
+"9876543210"
+```
+
+```python Output
+"+919876543210"
+```
+</CodeGroup>
+
+If the phone number already starts with `+`, it is used as-is.
+
+---
+
+## Integration with Fold Money API
+
+The authentication endpoints proxy requests to Fold Money:
+
+### Login Endpoint
+```
+POST https://api.fold.money/v1/auth/otp
+```
+
+### Verify Endpoint
+```
+POST https://api.fold.money/v1/auth/otp/verify
+```
+
+<Warning>
+Ensure you have network access to `api.fold.money` for authentication to work.
+</Warning>
+
+---
+
+## Error Handling
+
+All authentication endpoints return HTTP 400 for failures:
+
+| Error Type | Status Code | Detail Message |
+|-----------|-------------|----------------|
+| Network failure | 400 | Connection error details |
+| Invalid OTP | 400 | "Verification failed: Invalid OTP" |
+| Missing tokens | 400 | "Invalid response from Fold" |
+
+---
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="Sync Transactions" icon="sync" href="/api/transactions">
+    Fetch transaction data after authentication
+  </Card>
+  <Card title="View Portfolio" icon="chart-pie" href="/api/portfolio">
+    Calculate portfolio value with holdings
+  </Card>
+</CardGroup>

@@ -1,0 +1,380 @@
+---
+title: 'Local Setup'
+description: 'Run SpendWisely George locally with full backend support'
+---
+
+## Overview
+
+Running SpendWisely George locally enables **all features** including bank sync, mutual fund tracking, and settings persistence. This setup runs both the FastAPI backend and serves the frontend.
+
+<Check>
+  **All features work locally**: Bank sync, mutual funds, settings, and manual expense tracking.
+</Check>
+
+## Prerequisites
+
+<CardGroup cols={2}>
+  <Card title="Python 3.8+" icon="python">
+    Required for FastAPI server
+  </Card>
+  <Card title="Unfold CLI" icon="terminal">
+    Pre-built binary included in `unfold/` directory
+  </Card>
+  <Card title="Fold Account" icon="user">
+    Invite-only banking aggregator service
+  </Card>
+  <Card title="Google Sheet" icon="file-spreadsheet">
+    Optional, for manual expense tracking
+  </Card>
+</CardGroup>
+
+## Installation
+
+<Steps>
+  <Step title="Clone Repository">
+    ```bash
+    git clone https://github.com/georgejohnsonoff-business/spendwiselygeorge.git
+    cd spendwiselygeorge
+    ```
+  </Step>
+
+  <Step title="Install Python Dependencies">
+    ```bash
+    pip install fastapi uvicorn pyyaml requests
+    ```
+    
+    **Required packages:**
+    - `fastapi` - Web framework
+    - `uvicorn` - ASGI server
+    - `pyyaml` - Config file handling
+    - `requests` - HTTP client for API calls
+  </Step>
+
+  <Step title="Verify Unfold Binary">
+    The repository includes a pre-built Unfold CLI binary:
+    
+    ```bash
+    ls -lh unfold/unfold
+    # Should show: -rwxr-xr-x ... unfold/unfold (18MB)
+    ```
+    
+    If missing, build from source:
+    ```bash
+    cd unfold
+    make build  # Requires Go 1.19+
+    ```
+  </Step>
+
+  <Step title="Create Holdings File">
+    Create an empty file for mutual fund holdings:
+    
+    ```bash
+    echo '[]' > holdings.json
+    ```
+  </Step>
+</Steps>
+
+## Configuration
+
+### Server Configuration
+
+The server (`server.py:16-20`) uses these default paths:
+
+```python
+UNFOLD_BINARY = "./unfold/unfold"        # Unfold CLI binary
+UNFOLD_CONFIG = "./unfold_config.yaml"   # Auth tokens
+DB_PATH = "./unfold/db.sqlite"           # Transaction database
+HOLDINGS_FILE = "./holdings.json"        # Mutual fund holdings
+```
+
+### Environment Variables
+
+<Note>
+  All configuration is file-based. The only environment variable is:
+</Note>
+
+```bash
+PORT=8000  # Optional, defaults to 8000
+```
+
+## Running the Server
+
+<Steps>
+  <Step title="Start the Server">
+    ```bash
+    python server.py
+    ```
+    
+    **Expected output:**
+    ```
+    INFO:     Started server process [12345]
+    INFO:     Waiting for application startup.
+    INFO:     Application startup complete.
+    INFO:     Uvicorn running on http://0.0.0.0:8000
+    ```
+  </Step>
+
+  <Step title="Access the Application">
+    Open your browser:
+    ```
+    http://localhost:8000
+    ```
+    
+    The frontend (`index.html`) is served via FastAPI's `StaticFiles` (server.py:237).
+  </Step>
+
+  <Step title="Verify API Endpoints">
+    Test the health check:
+    ```bash
+    curl http://localhost:8000/api/fold/status
+    # Returns: {"logged_in": false}
+    ```
+  </Step>
+</Steps>
+
+## Unfold CLI Setup
+
+<Warning>
+  **Important**: Using Unfold CLI will **log you out** of the Fold mobile app. Fold does not support multiple concurrent sessions.
+</Warning>
+
+### Login via Web Interface
+
+The easiest method is through the app UI:
+
+<Steps>
+  <Step title="Open Settings">
+    In the web app, navigate to **Settings** → **Bank Sync**
+  </Step>
+
+  <Step title="Enter Phone Number">
+    Click "Login to Fold" and enter your registered phone number (automatically prefixed with +91).
+  </Step>
+
+  <Step title="Verify OTP">
+    Enter the 6-digit OTP sent via SMS.
+  </Step>
+
+  <Step title="Confirm Login">
+    The server saves credentials to `unfold_config.yaml` (server.py:44-56):
+    
+    ```yaml
+    token:
+      access: "eyJhbGc..."
+      refresh: "refresh_token..."
+    fold_user:
+      uuid: "user-uuid-here"
+    device_hash: "python-client-a3f2"
+    ```
+  </Step>
+</Steps>
+
+### Manual Login via CLI
+
+Alternatively, use the Unfold CLI directly:
+
+```bash
+cd unfold
+./unfold login --config ../unfold_config.yaml
+
+# Follow prompts:
+# Enter phone number: +919876543210
+# Enter OTP: 123456
+```
+
+## Syncing Transactions
+
+<Tabs>
+  <Tab title="Via Web UI">
+    Click the **Sync** button in the Transactions section.
+    
+    This calls `/api/sync` (server.py:190-198), which runs:
+    ```bash
+    ./unfold/unfold transactions --db --config ./unfold_config.yaml
+    ```
+  </Tab>
+
+  <Tab title="Manual Sync">
+    ```bash
+    cd unfold
+    ./unfold transactions --db --config ../unfold_config.yaml -s 2024-01-01
+    
+    # Flags:
+    # --db              Save to SQLite
+    # -s, --since       Fetch from date (YYYY-MM-DD)
+    # -t, --till        Fetch until date
+    # -D, --db-path     Custom DB path (default: db.sqlite)
+    ```
+  </Tab>
+
+  <Tab title="Automated Sync">
+    Run Unfold as a daemon to sync every 20 seconds:
+    
+    ```bash
+    ./unfold transactions --db --watch '@every 20s' -s 2024-01-01
+    
+    # Output:
+    # 12:19AM INF Cron job set for fetching transactions, going into daemon mode
+    # 12:19AM INF Fetched transactions till 2024-03-05
+    ```
+    
+    <Warning>
+      Daemon mode keeps the process running. Use a process manager like `systemd` or `supervisor` for production.
+    </Warning>
+  </Tab>
+</Tabs>
+
+## Mutual Fund Portfolio
+
+The portfolio feature fetches NAV data from the public MFAPI service.
+
+<Steps>
+  <Step title="Add Holdings">
+    In the web app, go to **Portfolio** → **Add Holding**:
+    
+    - **Scheme Code**: AMFI scheme code (e.g., `120503` for HDFC Top 100)
+    - **Units**: Number of units you own
+  </Step>
+
+  <Step title="Data Storage">
+    Holdings are saved to `holdings.json` (server.py:40-42):
+    
+    ```json
+    [
+      {"scheme_code": "120503", "units": 150.5},
+      {"scheme_code": "118989", "units": 200.0}
+    ]
+    ```
+  </Step>
+
+  <Step title="NAV Fetching">
+    The server fetches current NAV from `https://api.mfapi.in/mf/{code}` (server.py:213).
+    
+    **No API key required** - this is a free public service.
+  </Step>
+</Steps>
+
+## API Endpoints Reference
+
+### Authentication
+
+```bash
+# Send OTP
+POST /api/fold/login
+{"phone": "9876543210"}
+
+# Verify OTP
+POST /api/fold/verify
+{"phone": "9876543210", "otp": "123456"}
+
+# Check login status
+GET /api/fold/status
+```
+
+### Transactions
+
+```bash
+# Get recent transactions (last 50)
+GET /api/transactions
+
+# Sync with Fold
+POST /api/sync
+```
+
+### Portfolio
+
+```bash
+# Get all holdings with current values
+GET /api/portfolio
+
+# Update holdings
+POST /api/holdings
+[{"scheme_code": "120503", "units": 150}]
+```
+
+## Troubleshooting
+
+<AccordionGroup>
+  <Accordion title="ModuleNotFoundError: No module named 'yaml'">
+    **Cause**: Missing `pyyaml` dependency
+    
+    **Solution**:
+    ```bash
+    pip install pyyaml
+    ```
+  </Accordion>
+
+  <Accordion title="Unfold binary not found or permission denied">
+    **Cause**: Binary missing or not executable
+    
+    **Solution**:
+    ```bash
+    chmod +x unfold/unfold
+    ./unfold/unfold --help  # Should show usage
+    ```
+    
+    If still failing, rebuild:
+    ```bash
+    cd unfold && make build
+    ```
+  </Accordion>
+
+  <Accordion title="Database file not created after sync">
+    **Cause**: Unfold CLI requires `--db` flag
+    
+    **Solution**:
+    ```bash
+    ./unfold transactions --db --config ../unfold_config.yaml
+    #                     ^^^^ Required to write to SQLite
+    ```
+  </Accordion>
+
+  <Accordion title="CORS errors when accessing from different port">
+    **Cause**: Frontend served from different origin
+    
+    **Solution**: The server allows all origins (server.py:23-28). If still blocked, ensure you're using `http://localhost:8000` directly, not a different port.
+  </Accordion>
+
+  <Accordion title="Mutual fund API returns no data">
+    **Cause**: Invalid scheme code or API downtime
+    
+    **Solution**:
+    - Verify scheme code at https://www.amfiindia.com/
+    - Test API directly:
+      ```bash
+      curl https://api.mfapi.in/mf/120503
+      ```
+  </Accordion>
+</AccordionGroup>
+
+## File Structure
+
+After setup, your directory should look like:
+
+```
+spendwiselygeorge/
+├── server.py                # FastAPI backend
+├── index.html              # Frontend
+├── manifest.json           # PWA manifest
+├── sw.js                   # Service worker
+├── google_script.js        # Google Script reference
+├── holdings.json           # Mutual fund data
+├── unfold_config.yaml      # Unfold auth tokens (created after login)
+└── unfold/
+    ├── unfold              # CLI binary (18MB)
+    ├── db.sqlite           # Transaction database (created after sync)
+    ├── main.go
+    ├── Makefile
+    └── readme.md
+```
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="Google Sheets Integration" icon="table" href="/integrations/google-sheets">
+    Add manual expense tracking
+  </Card>
+  <Card title="Cloud Deployment" icon="cloud" href="/deployment/cloud-deployment">
+    Deploy to production on cloud platforms
+  </Card>
+</CardGroup>

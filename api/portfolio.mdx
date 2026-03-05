@@ -1,0 +1,333 @@
+---
+title: 'Portfolio'
+description: 'Real-time portfolio valuation with NAV calculation'
+---
+
+## Overview
+
+The Portfolio API provides real-time valuation of your mutual fund holdings by fetching current NAV (Net Asset Value) data from MFApi and calculating total portfolio value.
+
+## Get Portfolio
+
+<ParamField path="/api/portfolio" type="GET">
+  Calculates current portfolio value based on stored holdings and live NAV data
+</ParamField>
+
+### How It Works
+
+<Steps>
+  <Step title="Load Holdings">
+    Reads mutual fund holdings from `holdings.json`
+  </Step>
+  <Step title="Fetch NAV Data">
+    For each holding, fetches latest NAV from MFApi using scheme code
+  </Step>
+  <Step title="Calculate Values">
+    Multiplies units by NAV to get current value for each fund
+  </Step>
+  <Step title="Aggregate Total">
+    Sums all fund values to get total portfolio value
+  </Step>
+</Steps>
+
+### Example Request
+
+```bash
+curl http://localhost:8000/api/portfolio
+```
+
+### Response
+
+<ResponseField name="portfolio" type="array">
+  Array of holdings with current valuations
+</ResponseField>
+
+<ResponseField name="total_value" type="number">
+  Total portfolio value across all holdings (rounded to 2 decimal places)
+</ResponseField>
+
+### Portfolio Item Fields
+
+<ResponseField name="scheme_code" type="string">
+  AMFI scheme code for the mutual fund
+</ResponseField>
+
+<ResponseField name="scheme_name" type="string">
+  Full name of the mutual fund scheme
+</ResponseField>
+
+<ResponseField name="units" type="number">
+  Number of units held
+</ResponseField>
+
+<ResponseField name="nav" type="number">
+  Current Net Asset Value per unit
+</ResponseField>
+
+<ResponseField name="current_value" type="number">
+  Total value of this holding (units × NAV, rounded to 2 decimals)
+</ResponseField>
+
+### Example Response
+
+```json
+{
+  "portfolio": [
+    {
+      "scheme_code": "120503",
+      "scheme_name": "Axis Bluechip Fund - Direct Plan - Growth",
+      "units": 150.5,
+      "nav": 48.23,
+      "current_value": 7258.62
+    },
+    {
+      "scheme_code": "119551",
+      "scheme_name": "SBI Small Cap Fund - Direct Plan - Growth",
+      "units": 75.25,
+      "nav": 125.67,
+      "current_value": 9456.67
+    },
+    {
+      "scheme_code": "118989",
+      "scheme_name": "HDFC Mid-Cap Opportunities Fund - Direct Plan - Growth",
+      "units": 200.0,
+      "nav": 156.89,
+      "current_value": 31378.00
+    }
+  ],
+  "total_value": 48093.29
+}
+```
+
+### Empty Portfolio
+
+When no holdings are configured:
+
+```json
+{
+  "portfolio": [],
+  "total_value": 0
+}
+```
+
+---
+
+## NAV Data Source
+
+The API fetches NAV data from MFApi, a public API for Indian mutual funds:
+
+### Endpoint Format
+```
+https://api.mfapi.in/mf/{scheme_code}
+```
+
+### Example MFApi Response
+
+```json
+{
+  "meta": {
+    "scheme_code": "120503",
+    "scheme_name": "Axis Bluechip Fund - Direct Plan - Growth"
+  },
+  "data": [
+    {
+      "date": "05-03-2026",
+      "nav": "48.23"
+    },
+    {
+      "date": "04-03-2026",
+      "nav": "48.15"
+    }
+  ]
+}
+```
+
+<Info>
+The API always uses the most recent NAV (first item in the `data` array).
+</Info>
+
+---
+
+## Calculation Logic
+
+For each holding:
+
+```python
+value = units * nav
+current_value = round(value, 2)
+```
+
+Total portfolio value:
+
+```python
+total_value = sum(all_current_values)
+total_value = round(total_value, 2)
+```
+
+### Example Calculation
+
+```
+Holding 1: 150.5 units × ₹48.23/unit = ₹7,258.615 → ₹7,258.62
+Holding 2: 75.25 units × ₹125.67/unit = ₹9,456.6675 → ₹9,456.67
+Holding 3: 200.0 units × ₹156.89/unit = ₹31,378.00 → ₹31,378.00
+
+Total = ₹7,258.62 + ₹9,456.67 + ₹31,378.00 = ₹48,093.29
+```
+
+---
+
+## Error Handling
+
+### Failed NAV Fetch
+
+If NAV data cannot be fetched for a fund:
+- Error is logged to console: `"Error fetching {code}: {error}"`
+- Fund is **excluded** from portfolio response
+- Total value calculation continues with remaining funds
+
+### Common Failure Scenarios
+
+| Scenario | Behavior |
+|----------|----------|
+| Invalid scheme code | Fund skipped, error logged |
+| MFApi network error | Fund skipped, error logged |
+| MFApi returns empty data | Fund skipped, error logged |
+| Missing scheme_name | Fund skipped, error logged |
+
+<Warning>
+Funds with fetch errors are silently excluded. Check server logs for details.
+</Warning>
+
+### Example with Partial Failure
+
+If holdings.json contains:
+```json
+[
+  {"scheme_code": "120503", "units": 150.5},
+  {"scheme_code": "INVALID", "units": 100.0},
+  {"scheme_code": "119551", "units": 75.25}
+]
+```
+
+Response will only include valid funds:
+```json
+{
+  "portfolio": [
+    {"scheme_code": "120503", ...},
+    {"scheme_code": "119551", ...}
+  ],
+  "total_value": 16715.29
+}
+```
+
+---
+
+## Data Dependencies
+
+### Holdings File
+
+Portfolio calculation requires holdings in `./holdings.json`:
+
+```json
+[
+  {
+    "scheme_code": "120503",
+    "units": 150.5
+  },
+  {
+    "scheme_code": "119551",
+    "units": 75.25
+  }
+]
+```
+
+<Info>
+Create holdings using the [POST /api/holdings](/api/holdings#set-holdings) endpoint.
+</Info>
+
+### Network Requirements
+
+- **Internet connection** required to fetch NAV data
+- **Access to api.mfapi.in** must be allowed
+- No authentication required for MFApi
+
+---
+
+## Performance Considerations
+
+### API Calls
+
+The endpoint makes **one MFApi request per holding**:
+- 5 holdings = 5 API calls
+- 10 holdings = 10 API calls
+
+<Warning>
+Large portfolios (50+ funds) may experience slower response times due to sequential API calls.
+</Warning>
+
+### Caching Recommendations
+
+For production deployments, consider:
+- Caching NAV data for 15-30 minutes
+- Implementing batch NAV fetching
+- Pre-calculating portfolio values
+
+---
+
+## Use Cases
+
+### Dashboard Display
+
+```javascript
+const portfolioData = await fetch('http://localhost:8000/api/portfolio')
+  .then(r => r.json());
+
+console.log(`Total Portfolio Value: ₹${portfolioData.total_value}`);
+portfolioData.portfolio.forEach(fund => {
+  console.log(`${fund.scheme_name}: ₹${fund.current_value}`);
+});
+```
+
+### Performance Tracking
+
+Compare current value against purchase value to calculate returns:
+
+```javascript
+const currentValue = portfolioData.total_value;
+const invested = calculateTotalInvested(); // Your logic
+const returns = currentValue - invested;
+const returnPercent = ((returns / invested) * 100).toFixed(2);
+
+console.log(`Returns: ₹${returns} (${returnPercent}%)`);
+```
+
+---
+
+## Finding Scheme Codes
+
+Use MFApi to search for scheme codes:
+
+```bash
+# Search by fund name
+curl https://api.mfapi.in/mf/search?q=axis%20bluechip
+
+# Get all schemes
+curl https://api.mfapi.in/mf
+```
+
+<Info>
+Refer to [MFApi documentation](https://www.mfapi.in/) for complete scheme listings.
+</Info>
+
+---
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="Manage Holdings" icon="coins" href="/api/holdings">
+    Add or update your mutual fund holdings
+  </Card>
+  <Card title="View Transactions" icon="receipt" href="/api/transactions">
+    Track your transaction history
+  </Card>
+</CardGroup>

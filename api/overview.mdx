@@ -1,0 +1,148 @@
+---
+title: 'API Overview'
+description: 'SpendWisely George Backend API architecture, response formats, and error handling'
+---
+
+## Introduction
+
+SpendWisely George provides a RESTful API built with FastAPI that manages financial transactions, portfolio tracking, and mutual fund holdings. The API integrates with Fold Money for transaction data and MFApi for mutual fund NAV information.
+
+## Base URL
+
+```
+http://localhost:8000
+```
+
+For production deployments, the base URL will be determined by your hosting environment. The port can be configured via the `PORT` environment variable (default: 8000).
+
+## API Architecture
+
+The backend consists of four main functional areas:
+
+### Authentication
+- OTP-based login flow using Fold Money API
+- Token management and session persistence
+- Status checking for logged-in state
+
+### Transactions
+- Fetches transaction history from Fold Money
+- Stores data locally in SQLite database
+- Manual sync endpoint for data refresh
+
+### Portfolio
+- Real-time portfolio valuation
+- NAV calculation using MFApi integration
+- Aggregated total value across all holdings
+
+### Holdings
+- CRUD operations for mutual fund holdings
+- Local JSON file storage
+- Scheme code and units tracking
+
+## Response Format
+
+All API responses use JSON format. Successful responses return the requested data directly:
+
+```json
+{
+  "status": "success",
+  "data": { ... }
+}
+```
+
+For list endpoints, the response is an array:
+
+```json
+[
+  { "uuid": "...", "amount": 1000 },
+  { "uuid": "...", "amount": 2000 }
+]
+```
+
+## Error Handling
+
+Errors follow FastAPI's HTTPException pattern with appropriate status codes:
+
+### Error Response Structure
+
+```json
+{
+  "detail": "Error message describing what went wrong"
+}
+```
+
+### Common Status Codes
+
+<ResponseField name="200" type="Success">
+  Request completed successfully
+</ResponseField>
+
+<ResponseField name="400" type="Bad Request">
+  Invalid request parameters or authentication failure
+</ResponseField>
+
+<ResponseField name="500" type="Internal Server Error">
+  Server-side error during processing (e.g., sync failure)
+</ResponseField>
+
+### Example Error Response
+
+```json
+{
+  "detail": "Verification failed: Invalid OTP"
+}
+```
+
+## Authentication Flow
+
+The API uses a two-step OTP authentication process:
+
+1. **Request OTP**: Send phone number to `/api/fold/login`
+2. **Verify OTP**: Submit OTP code to `/api/fold/verify`
+3. **Token Storage**: Tokens are stored in `unfold_config.yaml` for subsequent requests
+
+## Data Storage
+
+The API uses multiple storage mechanisms:
+
+- **unfold_config.yaml**: Authentication tokens and user UUID
+- **unfold/db.sqlite**: Transaction history from Fold Money
+- **holdings.json**: User's mutual fund holdings
+
+## CORS Configuration
+
+The API is configured with permissive CORS settings for development:
+
+```python
+allow_origins=["*"]
+allow_methods=["*"]
+allow_headers=["*"]
+```
+
+<Warning>
+For production deployments, restrict CORS origins to your frontend domain only.
+</Warning>
+
+## Rate Limiting
+
+The API does not implement rate limiting, but be aware of external API limits:
+
+- **Fold Money API**: Subject to their rate limits
+- **MFApi**: Public API with no documented rate limits
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="Authentication" icon="key" href="/api/authentication">
+    Set up Fold Money OTP login
+  </Card>
+  <Card title="Transactions" icon="receipt" href="/api/transactions">
+    Fetch and sync transaction data
+  </Card>
+  <Card title="Portfolio" icon="chart-line" href="/api/portfolio">
+    Get real-time portfolio valuation
+  </Card>
+  <Card title="Holdings" icon="coins" href="/api/holdings">
+    Manage mutual fund holdings
+  </Card>
+</CardGroup>

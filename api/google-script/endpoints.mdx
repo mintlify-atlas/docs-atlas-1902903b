@@ -1,0 +1,806 @@
+---
+title: 'API Endpoints'
+description: 'Complete reference for Google Apps Script doGet() and doPost() endpoints'
+icon: 'plug'
+---
+
+## Base URL
+
+All requests use your deployed Web App URL:
+
+```
+https://script.google.com/macros/s/[DEPLOYMENT_ID]/exec
+```
+
+## Endpoints Overview
+
+| Method | Action | Description |
+|--------|--------|-------------|
+| GET | - | Retrieve balance, expenses, and settings |
+| POST | `process_text` | AI-powered transaction processing or Q&A |
+| POST | `add` | Manually add a transaction |
+| POST | `delete` | Delete a transaction |
+| POST | `save_settings` | Save user settings |
+
+---
+
+## GET Request
+
+Retrieve current balance, recent expenses, budget, and privacy settings.
+
+### Implementation
+
+```javascript google_script.js:41-74
+function doGet() {
+    const sheet = getTargetSheet();
+    const data = sheet.getDataRange().getValues();
+    const balance = calculateBalance(sheet);
+    const budget = SCRIPT_PROP.getProperty("DAILY_BUDGET") || 350;
+    const privacyRaw = SCRIPT_PROP.getProperty("PRIVACY_MODE");
+    const privacy = privacyRaw === null ? true : (privacyRaw === "true");
+
+    const expenses = [];
+    const startRow = Math.max(1, data.length - 50);
+    for (let i = startRow; i < data.length; i++) {
+        if (data[i][0]) {
+            expenses.push({
+                date: data[i][0],
+                description: data[i][1],
+                amount: data[i][2],
+                category: data[i][3],
+                type: data[i][4]
+            });
+        }
+    }
+
+    return ContentService.createTextOutput(JSON.stringify({
+        balance: balance,
+        expenses: expenses,
+        budget: budget,
+        privacy: privacy
+    })).setMimeType(ContentService.MimeType.JSON);
+}
+```
+
+### Request
+
+<CodeGroup>
+```bash curl
+curl https://script.google.com/macros/s/YOUR_DEPLOYMENT_ID/exec
+```
+
+```javascript fetch
+const response = await fetch(
+  'https://script.google.com/macros/s/YOUR_DEPLOYMENT_ID/exec'
+);
+const data = await response.json();
+```
+
+```python requests
+import requests
+
+response = requests.get(
+    'https://script.google.com/macros/s/YOUR_DEPLOYMENT_ID/exec'
+)
+data = response.json()
+```
+</CodeGroup>
+
+### Response
+
+<ResponseField name="balance" type="number">
+  Current account balance calculated from all transactions
+</ResponseField>
+
+<ResponseField name="expenses" type="array">
+  Array of the most recent 50 transactions
+  
+  <Expandable title="properties">
+    <ResponseField name="date" type="string">
+      Transaction date (ISO format or Google Sheets date)
+    </ResponseField>
+    
+    <ResponseField name="description" type="string">
+      Transaction description
+    </ResponseField>
+    
+    <ResponseField name="amount" type="number">
+      Transaction amount
+    </ResponseField>
+    
+    <ResponseField name="category" type="string">
+      Category: Food, Transport, Tech, Invest, Income, or Misc
+    </ResponseField>
+    
+    <ResponseField name="type" type="string">
+      Transaction type: CREDIT or DEBIT
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="budget" type="string">
+  Daily budget setting (defaults to "350")
+</ResponseField>
+
+<ResponseField name="privacy" type="boolean">
+  Privacy mode status (defaults to true)
+</ResponseField>
+
+#### Example Response
+
+```json
+{
+  "balance": 15420.50,
+  "expenses": [
+    {
+      "date": "2026-03-05T10:30:00.000Z",
+      "description": "Coffee at Starbucks",
+      "amount": 4.5,
+      "category": "Food",
+      "type": "DEBIT"
+    },
+    {
+      "date": "2026-03-04T15:20:00.000Z",
+      "description": "Salary",
+      "amount": 5000,
+      "category": "Income",
+      "type": "CREDIT"
+    }
+  ],
+  "budget": "350",
+  "privacy": true
+}
+```
+
+---
+
+## POST Request
+
+All POST requests require a JSON body with an `action` field.
+
+---
+
+### Action: `process_text`
+
+Use AI (Gemini) to process natural language for adding transactions or answering financial questions.
+
+#### Implementation
+
+```javascript google_script.js:122-208
+if (body.action === "process_text") {
+    const userText = body.text;
+    const mode = body.mode; // 'add' or 'ask'
+    
+    // Fetches last 40 transactions for context
+    const historyData = sheet.getRange(
+        Math.max(1, sheet.getLastRow() - 40), 1, 41, 4
+    ).getValues();
+    
+    // Sends to Gemini Flash API with context
+    const aiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent?key=${geminiKey}`;
+    
+    // Returns parsed transaction or answer
+}
+```
+
+#### Request Body
+
+<ParamField path="action" type="string" required>
+  Must be `"process_text"`
+</ParamField>
+
+<ParamField path="text" type="string" required>
+  Natural language input from user
+</ParamField>
+
+<ParamField path="mode" type="string" required>
+  Processing mode:
+  - `"add"`: Extract and save transaction
+  - `"ask"`: Answer financial question
+</ParamField>
+
+#### Request Examples
+
+<CodeGroup>
+```bash Add Transaction
+curl -X POST https://script.google.com/macros/s/YOUR_DEPLOYMENT_ID/exec \
+  -H "Content-Type: application/json" \
+  -d '{
+    "action": "process_text",
+    "text": "Spent 45 bucks on groceries",
+    "mode": "add"
+  }'
+```
+
+```bash Ask Question
+curl -X POST https://script.google.com/macros/s/YOUR_DEPLOYMENT_ID/exec \
+  -H "Content-Type: application/json" \
+  -d '{
+    "action": "process_text",
+    "text": "How much did I spend on food this week?",
+    "mode": "ask"
+  }'
+```
+
+```javascript fetch
+const response = await fetch(
+  'https://script.google.com/macros/s/YOUR_DEPLOYMENT_ID/exec',
+  {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      action: 'process_text',
+      text: 'Bought coffee for $5.50',
+      mode: 'add'
+    })
+  }
+);
+const data = await response.json();
+```
+</CodeGroup>
+
+#### Response (mode: "add")
+
+<ResponseField name="status" type="string">
+  `"Success"` or `"Error"`
+</ResponseField>
+
+<ResponseField name="balance" type="number">
+  Updated account balance after adding transaction
+</ResponseField>
+
+<ResponseField name="parsed" type="object">
+  The extracted transaction details
+  
+  <Expandable title="properties">
+    <ResponseField name="date" type="date">
+      Transaction timestamp
+    </ResponseField>
+    
+    <ResponseField name="description" type="string">
+      AI-extracted description
+    </ResponseField>
+    
+    <ResponseField name="amount" type="number">
+      AI-extracted amount
+    </ResponseField>
+    
+    <ResponseField name="category" type="string">
+      AI-determined category (Food, Transport, Tech, Invest, Income, Misc)
+    </ResponseField>
+    
+    <ResponseField name="type" type="string">
+      AI-determined type: CREDIT or DEBIT
+    </ResponseField>
+    
+    <ResponseField name="insight" type="string">
+      AI-generated insight about the transaction (max 15 words)
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="ai_response" type="string">
+  User-facing message with insight
+</ResponseField>
+
+##### Example Response (add)
+
+```json
+{
+  "status": "Success",
+  "balance": 15416.00,
+  "parsed": {
+    "date": "2026-03-05T14:25:00.000Z",
+    "description": "Coffee",
+    "amount": 4.5,
+    "category": "Food",
+    "type": "DEBIT",
+    "insight": "Third coffee this week - maybe time for a home brew?"
+  },
+  "ai_response": "Saved. Third coffee this week - maybe time for a home brew?"
+}
+```
+
+#### Response (mode: "ask")
+
+<ResponseField name="status" type="string">
+  `"Success"` or `"Error"`
+</ResponseField>
+
+<ResponseField name="ai_response" type="string">
+  AI-generated answer to the question (max 30 words)
+</ResponseField>
+
+##### Example Response (ask)
+
+```json
+{
+  "status": "Success",
+  "ai_response": "You spent $127.50 on food this week across 8 transactions."
+}
+```
+
+#### Error Response
+
+```json
+{
+  "status": "Error",
+  "message": "AI Failed: Invalid API key"
+}
+```
+
+---
+
+### Action: `add`
+
+Manually add a transaction without AI processing (legacy/direct method).
+
+#### Implementation
+
+```javascript google_script.js:106-119
+if (body.action === "add") {
+    const date = new Date();
+    const type = (body.type === 'income' || body.category === 'Income') 
+        ? 'CREDIT' : 'DEBIT';
+    sheet.appendRow([date, body.description, body.amount, body.category, type]);
+    const newBalance = calculateBalance(sheet);
+    
+    return ContentService.createTextOutput(JSON.stringify({
+        status: "Success",
+        balance: newBalance,
+        parsed: { date, description: body.description, amount: body.amount, category: body.category, type }
+    })).setMimeType(ContentService.MimeType.JSON);
+}
+```
+
+#### Request Body
+
+<ParamField path="action" type="string" required>
+  Must be `"add"`
+</ParamField>
+
+<ParamField path="description" type="string" required>
+  Transaction description
+</ParamField>
+
+<ParamField path="amount" type="number" required>
+  Transaction amount (positive number)
+</ParamField>
+
+<ParamField path="category" type="string" required>
+  Category: Food, Transport, Tech, Invest, Income, or Misc
+</ParamField>
+
+<ParamField path="type" type="string" default="DEBIT">
+  Transaction type: `"income"` for CREDIT, anything else for DEBIT
+</ParamField>
+
+#### Request Examples
+
+<CodeGroup>
+```bash curl
+curl -X POST https://script.google.com/macros/s/YOUR_DEPLOYMENT_ID/exec \
+  -H "Content-Type: application/json" \
+  -d '{
+    "action": "add",
+    "description": "Lunch at Chipotle",
+    "amount": 12.50,
+    "category": "Food"
+  }'
+```
+
+```javascript fetch
+const response = await fetch(
+  'https://script.google.com/macros/s/YOUR_DEPLOYMENT_ID/exec',
+  {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      action: 'add',
+      description: 'Monthly Salary',
+      amount: 5000,
+      category: 'Income',
+      type: 'income'
+    })
+  }
+);
+const data = await response.json();
+```
+
+```python requests
+import requests
+
+response = requests.post(
+    'https://script.google.com/macros/s/YOUR_DEPLOYMENT_ID/exec',
+    json={
+        'action': 'add',
+        'description': 'Uber to airport',
+        'amount': 35.00,
+        'category': 'Transport'
+    }
+)
+data = response.json()
+```
+</CodeGroup>
+
+#### Response
+
+<ResponseField name="status" type="string">
+  `"Success"`
+</ResponseField>
+
+<ResponseField name="balance" type="number">
+  Updated account balance after adding transaction
+</ResponseField>
+
+<ResponseField name="parsed" type="object">
+  Echo of the added transaction
+  
+  <Expandable title="properties">
+    <ResponseField name="date" type="date">
+      Transaction timestamp (server time)
+    </ResponseField>
+    
+    <ResponseField name="description" type="string">
+      Transaction description
+    </ResponseField>
+    
+    <ResponseField name="amount" type="number">
+      Transaction amount
+    </ResponseField>
+    
+    <ResponseField name="category" type="string">
+      Transaction category
+    </ResponseField>
+    
+    <ResponseField name="type" type="string">
+      CREDIT or DEBIT
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+##### Example Response
+
+```json
+{
+  "status": "Success",
+  "balance": 15403.50,
+  "parsed": {
+    "date": "2026-03-05T14:30:00.000Z",
+    "description": "Lunch at Chipotle",
+    "amount": 12.50,
+    "category": "Food",
+    "type": "DEBIT"
+  }
+}
+```
+
+---
+
+### Action: `delete`
+
+Delete a transaction by matching description and amount.
+
+#### Implementation
+
+```javascript google_script.js:90-103
+if (body.action === "delete") {
+    const data = sheet.getDataRange().getValues();
+    // Search from bottom to top (most recent first)
+    for (let i = data.length - 1; i >= 0; i--) {
+        if (data[i][1] === body.description && data[i][2] == body.amount) {
+            sheet.deleteRow(i + 1);
+            const newBalance = calculateBalance(sheet);
+            return ContentService.createTextOutput(JSON.stringify({
+                status: "Deleted",
+                balance: newBalance
+            })).setMimeType(ContentService.MimeType.JSON);
+        }
+    }
+    return ContentService.createTextOutput(JSON.stringify({ 
+        status: "Not Found" 
+    })).setMimeType(ContentService.MimeType.JSON);
+}
+```
+
+#### Request Body
+
+<ParamField path="action" type="string" required>
+  Must be `"delete"`
+</ParamField>
+
+<ParamField path="description" type="string" required>
+  Exact description of transaction to delete
+</ParamField>
+
+<ParamField path="amount" type="number" required>
+  Exact amount of transaction to delete
+</ParamField>
+
+<Info>
+The script searches from the most recent transaction backwards and deletes the **first match** found.
+</Info>
+
+#### Request Examples
+
+<CodeGroup>
+```bash curl
+curl -X POST https://script.google.com/macros/s/YOUR_DEPLOYMENT_ID/exec \
+  -H "Content-Type: application/json" \
+  -d '{
+    "action": "delete",
+    "description": "Coffee at Starbucks",
+    "amount": 4.5
+  }'
+```
+
+```javascript fetch
+const response = await fetch(
+  'https://script.google.com/macros/s/YOUR_DEPLOYMENT_ID/exec',
+  {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      action: 'delete',
+      description: 'Coffee at Starbucks',
+      amount: 4.5
+    })
+  }
+);
+const data = await response.json();
+```
+</CodeGroup>
+
+#### Response (Success)
+
+<ResponseField name="status" type="string">
+  `"Deleted"`
+</ResponseField>
+
+<ResponseField name="balance" type="number">
+  Updated account balance after deletion
+</ResponseField>
+
+```json
+{
+  "status": "Deleted",
+  "balance": 15420.50
+}
+```
+
+#### Response (Not Found)
+
+<ResponseField name="status" type="string">
+  `"Not Found"`
+</ResponseField>
+
+```json
+{
+  "status": "Not Found"
+}
+```
+
+---
+
+### Action: `save_settings`
+
+Save user settings to Script Properties.
+
+#### Implementation
+
+```javascript google_script.js:82-87
+if (body.action === "save_settings") {
+    SCRIPT_PROP.setProperty("DAILY_BUDGET", body.budget.toString());
+    SCRIPT_PROP.setProperty("PRIVACY_MODE", body.privacy.toString());
+    if (body.geminiKey) SCRIPT_PROP.setProperty("GEMINI_KEY", body.geminiKey);
+    return ContentService.createTextOutput(JSON.stringify({ 
+        status: "Saved" 
+    })).setMimeType(ContentService.MimeType.JSON);
+}
+```
+
+#### Request Body
+
+<ParamField path="action" type="string" required>
+  Must be `"save_settings"`
+</ParamField>
+
+<ParamField path="budget" type="number" required>
+  Daily budget amount
+</ParamField>
+
+<ParamField path="privacy" type="boolean" required>
+  Privacy mode setting
+</ParamField>
+
+<ParamField path="geminiKey" type="string">
+  Gemini API key (optional, only if updating)
+</ParamField>
+
+#### Request Examples
+
+<CodeGroup>
+```bash curl
+curl -X POST https://script.google.com/macros/s/YOUR_DEPLOYMENT_ID/exec \
+  -H "Content-Type: application/json" \
+  -d '{
+    "action": "save_settings",
+    "budget": 500,
+    "privacy": false,
+    "geminiKey": "AIzaSy..."
+  }'
+```
+
+```javascript fetch
+const response = await fetch(
+  'https://script.google.com/macros/s/YOUR_DEPLOYMENT_ID/exec',
+  {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      action: 'save_settings',
+      budget: 350,
+      privacy: true
+    })
+  }
+);
+const data = await response.json();
+```
+</CodeGroup>
+
+#### Response
+
+<ResponseField name="status" type="string">
+  `"Saved"`
+</ResponseField>
+
+```json
+{
+  "status": "Saved"
+}
+```
+
+---
+
+## Helper Functions
+
+### calculateBalance()
+
+Calculates the current balance by iterating through all transactions.
+
+```javascript google_script.js:22-39
+function calculateBalance(sheet) {
+    const data = sheet.getDataRange().getValues();
+    let bal = 0;
+    // Start from row 1 to skip header
+    for (let i = 1; i < data.length; i++) {
+        const amount = parseFloat(data[i][2]); // Column C
+        const type = data[i][4]; // Column E
+        
+        if (!isNaN(amount)) {
+            if (type === 'CREDIT') {
+                bal += amount;
+            } else {
+                bal -= amount; // DEBIT or blank
+            }
+        }
+    }
+    return bal;
+}
+```
+
+<Info>
+This function is called after every add/delete operation to ensure balance accuracy.
+</Info>
+
+### getTargetSheet()
+
+Retrieve the first sheet from the configured Google Sheet.
+
+```javascript google_script.js:16-19
+function getTargetSheet() {
+    const ss = SpreadsheetApp.openById(SHEET_ID);
+    return ss.getSheets()[0];
+}
+```
+
+---
+
+## AI Prompts
+
+The `process_text` action uses different prompts based on mode:
+
+### Add Mode Prompt
+
+```javascript google_script.js:131-152
+You are a financial assistant. 
+CONTEXT: The user wants to ADD a transaction.
+USER INPUT: "{userText}"
+HISTORY: {last 40 transactions}
+
+TASK:
+1. Extract: Description, Amount, Category (Food, Transport, Tech, Invest, Income, Misc).
+2. Analyze: Compare this new expense to the HISTORY. Is it higher than usual? Is it a repeat?
+3. Insight: Write a very short, witty, or helpful insight (max 15 words) about this specific spend.
+
+OUTPUT JSON STRICTLY:
+{
+  "description": "String",
+  "amount": Number,
+  "category": "String",
+  "type": "DEBIT" or "CREDIT",
+  "insight": "String"
+}
+```
+
+### Ask Mode Prompt
+
+```javascript google_script.js:154-168
+You are a financial analyst.
+CONTEXT: The user is ASKING a question about their finances.
+USER INPUT: "{userText}"
+HISTORY: {last 40 transactions}
+
+TASK: 
+Answer the user's question based strictly on the HISTORY data provided. 
+Be concise (max 30 words).
+
+OUTPUT JSON STRICTLY:
+{
+  "answer": "String"
+}
+```
+
+---
+
+## Rate Limits & Quotas
+
+### Google Apps Script Limits
+
+- **URL Fetch calls per day**: 20,000 (for Gemini API calls)
+- **Script runtime**: 6 minutes per execution
+- **Triggers**: 90 minutes of total runtime per day
+
+### Gemini API Limits
+
+Depends on your API tier. Free tier typically includes:
+- **15 requests per minute**
+- **1 million tokens per minute**
+- **1,500 requests per day**
+
+See [Gemini API Quotas](https://ai.google.dev/pricing) for current limits.
+
+---
+
+## Error Handling
+
+All endpoints return JSON responses. Common error patterns:
+
+```json
+{
+  "status": "Error",
+  "message": "Description of error"
+}
+```
+
+### Common Errors
+
+| Error Message | Cause | Solution |
+|--------------|-------|----------|
+| `AI Failed: Invalid API key` | Invalid or missing GEMINI_KEY | Check Script Properties |
+| `AI Failed: Quota exceeded` | Gemini API rate limit hit | Wait or upgrade API tier |
+| `Not Found` | Delete action didn't find match | Verify description/amount |
+| `Script function not found` | Script not properly deployed | Redeploy as Web App |
+
+---
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="Setup Guide" icon="rocket" href="/api/google-script/setup">
+    Complete deployment instructions
+  </Card>
+  <Card title="Frontend Integration" icon="code" href="/installation">
+    Connect your app to the API
+  </Card>
+</CardGroup>

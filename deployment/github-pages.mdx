@@ -1,0 +1,174 @@
+---
+title: 'GitHub Pages Deployment'
+description: 'Deploy SpendWisely George as a static site on GitHub Pages'
+---
+
+## Overview
+
+GitHub Pages provides **free static hosting** for SpendWisely George. This is the simplest deployment option but comes with significant feature limitations since it cannot run the Python backend.
+
+<Warning>
+  GitHub Pages only supports **static HTML/CSS/JavaScript**. The Python server (`server.py`) and Unfold CLI do **not** run in this environment.
+</Warning>
+
+## Live Demo
+
+The app is currently hosted at:
+```
+https://georgejohnsonoff-business.github.io/spendwiselygeorge/
+```
+
+## Feature Availability
+
+### Working Features ✓
+
+<CardGroup cols={2}>
+  <Card title="Basic UI" icon="browser">
+    Full frontend interface loads correctly
+  </Card>
+  <Card title="Manual Expense Entry" icon="pen">
+    Add expenses via Google Script integration
+  </Card>
+</CardGroup>
+
+### Non-Working Features ✗
+
+<Warning>
+  The following features **require a backend server** and will NOT work on GitHub Pages:
+</Warning>
+
+- **Bank Sync** - Requires FastAPI server and Unfold CLI
+- **Mutual Fund Portfolio** - Needs backend proxy for API calls
+- **Settings Configuration** - Requires file system write access
+- **Transaction Sync** - Depends on SQLite database and Unfold binary
+
+## Deployment Steps
+
+<Steps>
+  <Step title="Prepare Repository">
+    Ensure your repository contains the following static files:
+    
+    ```bash
+    ├── index.html          # Main application
+    ├── manifest.json       # PWA manifest
+    ├── sw.js              # Service worker
+    └── google_script.js   # Google Apps Script reference
+    ```
+  </Step>
+
+  <Step title="Enable GitHub Pages">
+    In your GitHub repository:
+    
+    1. Go to **Settings** → **Pages**
+    2. Under "Source", select **Deploy from a branch**
+    3. Choose branch: `main` (or `master`)
+    4. Select folder: `/ (root)`
+    5. Click **Save**
+  </Step>
+
+  <Step title="Configure Base URL">
+    If deploying to `username.github.io/repository-name`, update relative paths in `index.html`:
+    
+    ```html
+    <!-- Update asset paths -->
+    <link rel="manifest" href="./manifest.json">
+    <script src="./sw.js"></script>
+    ```
+  </Step>
+
+  <Step title="Verify Deployment">
+    After 1-2 minutes, visit:
+    ```
+    https://[username].github.io/[repository-name]/
+    ```
+    
+    The UI should load, but backend features will show errors.
+  </Step>
+</Steps>
+
+## Google Script Integration
+
+To enable manual expense tracking on GitHub Pages:
+
+<Steps>
+  <Step title="Deploy Google Apps Script">
+    See the [Google Script Setup](/integrations/google-sheets) guide for complete instructions.
+  </Step>
+
+  <Step title="Update Frontend">
+    In `index.html`, replace the Google Script URL:
+    
+    ```javascript
+    const GOOGLE_SCRIPT_URL = "YOUR_WEB_APP_URL_HERE";
+    ```
+  </Step>
+
+  <Step title="Test Connection">
+    Open the deployed site and try adding an expense. It should save to your Google Sheet.
+  </Step>
+</Steps>
+
+## Limitations Summary
+
+| Feature | GitHub Pages | Local/Cloud |
+|---------|--------------|-------------|
+| Static UI | ✓ | ✓ |
+| Manual Expenses (Google Script) | ✓ | ✓ |
+| Bank Sync (Unfold) | ✗ | ✓ |
+| Mutual Funds | ✗ | ✓ |
+| Settings Persistence | ✗ | ✓ |
+| FastAPI Endpoints | ✗ | ✓ |
+
+## Troubleshooting
+
+<AccordionGroup>
+  <Accordion title="404 Error on GitHub Pages">
+    **Cause**: Incorrect base path configuration
+    
+    **Solution**: 
+    - Verify repository name matches URL path
+    - Check that `index.html` is in the root directory
+    - Ensure all asset paths are relative (`./` not `/`)
+  </Accordion>
+
+  <Accordion title="Manifest or PWA Not Working">
+    **Cause**: `manifest.json` path incorrect
+    
+    **Solution**:
+    ```html
+    <!-- Use relative path -->
+    <link rel="manifest" href="./manifest.json">
+    ```
+  </Accordion>
+
+  <Accordion title="Bank Sync Shows Error">
+    **Expected Behavior**: This is normal. GitHub Pages cannot run the Python server.
+    
+    **Solution**: Deploy to a cloud platform or run locally for full features.
+  </Accordion>
+</AccordionGroup>
+
+## When to Use GitHub Pages
+
+<Check>
+  Choose GitHub Pages if you:
+  - Only need the basic UI for demonstration
+  - Plan to use Google Sheets for all data storage
+  - Don't need automated bank synchronization
+  - Want zero hosting costs
+</Check>
+
+<Warning>
+  For full functionality including bank sync and mutual funds, use [Local Setup](/deployment/local-setup) or [Cloud Deployment](/deployment/cloud-deployment).
+</Warning>
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="Local Setup" icon="laptop" href="/deployment/local-setup">
+    Run the full stack on your machine
+  </Card>
+  <Card title="Cloud Deployment" icon="cloud" href="/deployment/cloud-deployment">
+    Deploy to Render, Railway, or other platforms
+  </Card>
+</CardGroup>

@@ -1,0 +1,237 @@
+---
+title: 'Setup & Deployment'
+description: 'Complete guide to deploying the Google Apps Script backend for SpendWisely George'
+icon: 'rocket'
+---
+
+## Overview
+
+The Google Apps Script serves as the backend for SpendWisely George, providing:
+- Data persistence in Google Sheets
+- RESTful API endpoints via Web App deployment
+- AI-powered transaction processing using Gemini API
+- User settings management
+
+## Prerequisites
+
+- A Google Account
+- A Google Sheet for storing transactions
+- A Gemini API key (for AI features)
+
+## Sheet Structure
+
+Your Google Sheet should have the following columns:
+
+| Column | Name | Type | Description |
+|--------|------|------|-------------|
+| A | Date | Date | Transaction timestamp |
+| B | Description | String | Transaction description |
+| C | Amount | Number | Transaction amount |
+| D | Category | String | Category (Food, Transport, Tech, Invest, Income, Misc) |
+| E | Type | String | CREDIT or DEBIT |
+
+<Note>
+The first row should contain headers. The script automatically skips the header row when processing data.
+</Note>
+
+## Deployment Steps
+
+<Steps>
+  <Step title="Create or Open Your Google Sheet">
+    Navigate to [Google Sheets](https://sheets.google.com) and create a new spreadsheet or open an existing one.
+    
+    Add the column headers in the first row:
+    - A1: `Date`
+    - B1: `Description`
+    - C1: `Amount`
+    - D1: `Category`
+    - E1: `Type`
+  </Step>
+
+  <Step title="Get Your Sheet ID">
+    Copy your Google Sheet ID from the URL:
+    
+    ```
+    https://docs.google.com/spreadsheets/d/[SHEET_ID]/edit
+    ```
+    
+    The Sheet ID is the long string between `/d/` and `/edit`.
+  </Step>
+
+  <Step title="Open Apps Script Editor">
+    In your Google Sheet, go to:
+    
+    **Extensions → Apps Script**
+    
+    This opens the Google Apps Script editor in a new tab.
+  </Step>
+
+  <Step title="Paste the Script Code">
+    Delete any existing code in the editor and paste the entire Google Apps Script code.
+    
+    <Warning>
+    Make sure to update the `SHEET_ID` constant (line 14) with your actual Sheet ID:
+    </Warning>
+    
+    ```javascript
+    const SHEET_ID = "YOUR_SHEET_ID_HERE";
+    ```
+  </Step>
+
+  <Step title="Save the Project">
+    Click the save icon or press `Ctrl+S` (Windows) / `Cmd+S` (Mac).
+    
+    Name your project (e.g., "SpendWisely George Backend").
+  </Step>
+
+  <Step title="Deploy as Web App">
+    1. Click **Deploy → New deployment**
+    2. Click the gear icon next to "Select type" and choose **Web app**
+    3. Configure the deployment:
+       - **Description**: "SpendWisely George API"
+       - **Execute as**: **Me** (your Google account)
+       - **Who has access**: **Anyone**
+    4. Click **Deploy**
+  </Step>
+
+  <Step title="Authorize the Script">
+    Google will ask you to authorize the script:
+    
+    1. Click **Authorize access**
+    2. Select your Google account
+    3. Click **Advanced** if you see a warning
+    4. Click **Go to [Project Name] (unsafe)**
+    5. Click **Allow**
+  </Step>
+
+  <Step title="Copy the Web App URL">
+    After deployment, you'll see a **Web app URL**. It looks like:
+    
+    ```
+    https://script.google.com/macros/s/[DEPLOYMENT_ID]/exec
+    ```
+    
+    <Info>
+    Copy this URL - you'll need it to configure the frontend application.
+    </Info>
+  </Step>
+
+  <Step title="Configure Script Properties (Optional)">
+    To set up AI features and default settings:
+    
+    1. In the Apps Script editor, click **Project Settings** (gear icon)
+    2. Scroll to **Script Properties**
+    3. Click **Add script property** and add:
+       - `GEMINI_KEY`: Your Gemini API key
+       - `DAILY_BUDGET`: Default daily budget (e.g., "350")
+       - `PRIVACY_MODE`: "true" or "false" (defaults to true)
+  </Step>
+</Steps>
+
+## Configuration Variables
+
+### Sheet ID
+
+```javascript google_script.js:14
+const SHEET_ID = "1u8avtUDehdZYSDDbIv0hoVyhBorUDptZDFh3ngp1gLo";
+```
+
+Replace this with your actual Google Sheet ID.
+
+### Script Properties
+
+The following properties are stored using `PropertiesService.getScriptProperties()`:
+
+<ParamField path="GEMINI_KEY" type="string" required>
+  Your Google Gemini API key for AI-powered features
+</ParamField>
+
+<ParamField path="DAILY_BUDGET" type="string" default="350">
+  Default daily budget amount
+</ParamField>
+
+<ParamField path="PRIVACY_MODE" type="string" default="true">
+  Enable/disable privacy mode ("true" or "false")
+</ParamField>
+
+## Testing Your Deployment
+
+Test your deployment using curl or Postman:
+
+<CodeGroup>
+```bash curl
+curl https://script.google.com/macros/s/YOUR_DEPLOYMENT_ID/exec
+```
+
+```javascript fetch
+fetch('https://script.google.com/macros/s/YOUR_DEPLOYMENT_ID/exec')
+  .then(res => res.json())
+  .then(data => console.log(data));
+```
+</CodeGroup>
+
+Expected response:
+
+```json
+{
+  "balance": 0,
+  "expenses": [],
+  "budget": "350",
+  "privacy": true
+}
+```
+
+## Updating Your Deployment
+
+When you make changes to the script:
+
+1. Save your changes in the Apps Script editor
+2. Click **Deploy → Manage deployments**
+3. Click the edit icon (pencil) next to your active deployment
+4. Update the **Version** to "New version"
+5. Click **Deploy**
+
+<Warning>
+The Web App URL remains the same, but you must create a new version for changes to take effect.
+</Warning>
+
+## Troubleshooting
+
+### Error: "Authorization required"
+
+**Solution**: Ensure you've authorized the script and set "Execute as: Me" in deployment settings.
+
+### Error: "Script function not found: doGet"
+
+**Solution**: Verify you pasted the complete script code and saved the project.
+
+### Balance not updating
+
+**Solution**: The `calculateBalance()` function recalculates from all rows. Ensure your Amount (Column C) contains valid numbers.
+
+### AI features not working
+
+**Solution**: 
+1. Verify your `GEMINI_KEY` is set in Script Properties
+2. Check that your Gemini API key is valid and has quota remaining
+3. Review execution logs: **Executions** tab in Apps Script editor
+
+## Security Considerations
+
+<Warning>
+The Web App is set to "Anyone can access". This means anyone with the URL can access your data. Consider:
+- Keeping your Web App URL private
+- Implementing additional authentication in the script
+- Using Google's built-in access controls
+</Warning>
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="API Endpoints" icon="plug" href="/api/google-script/endpoints">
+    Explore all available endpoints and actions
+  </Card>
+  <Card title="Frontend Integration" icon="code" href="/installation">
+    Connect your frontend to the API
+  </Card>
+</CardGroup>

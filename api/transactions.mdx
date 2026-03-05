@@ -1,0 +1,289 @@
+---
+title: 'Transactions'
+description: 'Fetch and sync transaction history from Fold Money'
+---
+
+## Overview
+
+The Transactions API provides access to your Fold Money transaction history. Data is fetched using the Unfold CLI tool and stored locally in a SQLite database for fast retrieval.
+
+## Get Transactions
+
+<ParamField path="/api/transactions" type="GET">
+  Retrieves transaction history from the local SQLite database
+</ParamField>
+
+### Behavior
+
+- Returns up to **50 most recent transactions**
+- Automatically creates DB on first request if logged in
+- Returns empty array if DB doesn't exist or has no transactions
+- Transactions are sorted by timestamp in descending order (newest first)
+
+### Example Request
+
+```bash
+curl http://localhost:8000/api/transactions
+```
+
+### Response
+
+Returns an array of transaction objects:
+
+<ResponseField name="uuid" type="string">
+  Unique identifier for the transaction
+</ResponseField>
+
+<ResponseField name="amount" type="number">
+  Transaction amount (positive for credits, negative for debits)
+</ResponseField>
+
+<ResponseField name="current_balance" type="number">
+  Account balance after this transaction
+</ResponseField>
+
+<ResponseField name="timestamp" type="string">
+  ISO 8601 formatted timestamp of the transaction
+</ResponseField>
+
+<ResponseField name="type" type="string">
+  Transaction type (e.g., "debit", "credit")
+</ResponseField>
+
+<ResponseField name="account" type="string">
+  Account identifier or name
+</ResponseField>
+
+<ResponseField name="merchant" type="string">
+  Merchant name or transaction description
+</ResponseField>
+
+### Example Response
+
+```json
+[
+  {
+    "uuid": "txn_9f8e7d6c5b4a3210",
+    "amount": -1250.50,
+    "current_balance": 45780.25,
+    "timestamp": "2026-03-04T14:32:18Z",
+    "type": "debit",
+    "account": "Fold Money Account",
+    "merchant": "Swiggy"
+  },
+  {
+    "uuid": "txn_8e7d6c5b4a32109f",
+    "amount": 5000.00,
+    "current_balance": 47030.75,
+    "timestamp": "2026-03-01T09:15:42Z",
+    "type": "credit",
+    "account": "Fold Money Account",
+    "merchant": "Salary Credit"
+  },
+  {
+    "uuid": "txn_7d6c5b4a32109f8e",
+    "amount": -450.00,
+    "current_balance": 42030.75,
+    "timestamp": "2026-02-28T18:45:12Z",
+    "type": "debit",
+    "account": "Fold Money Account",
+    "merchant": "Amazon"
+  }
+]
+```
+
+### Empty Response
+
+When no transactions are available:
+
+```json
+[]
+```
+
+---
+
+## Sync Transactions
+
+<Note>
+This endpoint manually triggers a sync with Fold Money to fetch the latest transactions.
+</Note>
+
+<ParamField path="/api/sync" type="POST">
+  Synchronizes transaction data from Fold Money API to local database
+</ParamField>
+
+### Prerequisites
+
+<Warning>
+You must be authenticated (logged in via `/api/fold/verify`) before syncing.
+</Warning>
+
+The sync process:
+1. Reads authentication tokens from `unfold_config.yaml`
+2. Executes the Unfold CLI: `./unfold/unfold transactions --db --config ./unfold_config.yaml`
+3. Updates the local SQLite database at `./unfold/db.sqlite`
+
+### Example Request
+
+```bash
+curl -X POST http://localhost:8000/api/sync
+```
+
+### Response
+
+<ResponseField name="status" type="string">
+  Returns `"success"` when sync completes successfully
+</ResponseField>
+
+```json
+{
+  "status": "success"
+}
+```
+
+### Error Responses
+
+**Not Logged In:**
+```json
+{
+  "detail": "Failed to sync. Ensure you are logged in."
+}
+```
+
+**Sync Failure:**
+```json
+{
+  "detail": "Unfold binary not found or execution failed"
+}
+```
+
+<ResponseField name="detail" type="string">
+  Error message describing sync failure (500 status code)
+</ResponseField>
+
+---
+
+## Database Schema
+
+Transactions are stored in SQLite at `./unfold/db.sqlite`:
+
+### Table: transactions
+
+| Column | Type | Description |
+|--------|------|-------------|
+| uuid | TEXT | Primary key, unique transaction ID |
+| amount | REAL | Transaction amount |
+| current_balance | REAL | Balance after transaction |
+| timestamp | TEXT | ISO 8601 timestamp |
+| type | TEXT | Transaction type |
+| account | TEXT | Account identifier |
+| merchant | TEXT | Merchant/description |
+
+### Query Details
+
+The API executes this SQL query:
+
+```sql
+SELECT uuid, amount, current_balance, timestamp, type, account, merchant 
+FROM transactions 
+ORDER BY timestamp DESC 
+LIMIT 50
+```
+
+---
+
+## Data Flow
+
+<Steps>
+  <Step title="Authentication">
+    User logs in via `/api/fold/verify`, tokens saved to `unfold_config.yaml`
+  </Step>
+  <Step title="Initial Sync">
+    First call to `/api/transactions` or manual `/api/sync` creates DB
+  </Step>
+  <Step title="Unfold CLI Execution">
+    CLI fetches transactions from Fold Money API using stored tokens
+  </Step>
+  <Step title="Database Update">
+    Transactions are inserted/updated in SQLite database
+  </Step>
+  <Step title="Data Retrieval">
+    `/api/transactions` reads from local DB for fast access
+  </Step>
+</Steps>
+
+---
+
+## Configuration
+
+The API uses these constants:
+
+```python
+UNFOLD_BINARY = "./unfold/unfold"
+UNFOLD_CONFIG = "./unfold_config.yaml"
+DB_PATH = "./unfold/db.sqlite"
+```
+
+<Info>
+Ensure the Unfold binary has execute permissions: `chmod +x ./unfold/unfold`
+</Info>
+
+---
+
+## Error Handling
+
+| Scenario | Status | Response |
+|----------|--------|----------|
+| DB doesn't exist | 200 | `[]` (empty array) |
+| Table doesn't exist | 200 | `[]` (empty array) |
+| DB read error | 200 | `[]` (empty array) |
+| Sync not authenticated | 500 | `{"detail": "Failed to sync..."}` |
+| Unfold binary error | 500 | `{"detail": "execution error"}` |
+
+<Warning>
+Database errors are caught and return empty arrays rather than error responses to prevent crashes.
+</Warning>
+
+---
+
+## Best Practices
+
+### Periodic Syncing
+
+Implement periodic syncing in your frontend:
+
+```javascript
+// Sync every 5 minutes
+setInterval(async () => {
+  await fetch('http://localhost:8000/api/sync', { method: 'POST' });
+  const transactions = await fetch('http://localhost:8000/api/transactions').then(r => r.json());
+  updateUI(transactions);
+}, 300000);
+```
+
+### Error Handling
+
+Always check authentication status before syncing:
+
+```javascript
+const status = await fetch('http://localhost:8000/api/fold/status').then(r => r.json());
+if (!status.logged_in) {
+  // Redirect to login
+  return;
+}
+
+await fetch('http://localhost:8000/api/sync', { method: 'POST' });
+```
+
+---
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="Portfolio Valuation" icon="chart-line" href="/api/portfolio">
+    Calculate portfolio value with current NAV
+  </Card>
+  <Card title="Manage Holdings" icon="edit" href="/api/holdings">
+    Add or update mutual fund holdings
+  </Card>
+</CardGroup>

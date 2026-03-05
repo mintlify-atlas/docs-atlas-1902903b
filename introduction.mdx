@@ -1,0 +1,128 @@
+---
+title: Introduction
+description: SpendWisely George is an AI-powered personal finance management platform that brings together bank sync, expense tracking, and investment monitoring in one seamless experience.
+---
+
+## What is SpendWisely George?
+
+SpendWisely George is a modern, AI-powered personal finance management platform that helps you track expenses, sync bank transactions, and monitor investments—all through a beautiful Progressive Web App (PWA) interface.
+
+Built with a focus on simplicity and intelligence, George uses Google Gemini AI to process natural language expense entries and provide contextual insights about your spending patterns.
+
+## Key Features
+
+### AI-Powered Expense Tracking
+Simply type or say "Coffee 200" and George's AI automatically:
+- Extracts the description, amount, and category
+- Compares it to your spending history
+- Provides witty, helpful insights about your spending
+- Saves it to your Google Sheet
+
+### Bank Synchronization
+Seamlessly connect with Fold Money to:
+- Automatically sync bank transactions
+- View real-time account balances
+- Track both manual and synced expenses in one place
+
+### Mutual Fund Portfolio Tracking
+Monitor your investments effortlessly:
+- Add mutual fund holdings with scheme codes
+- Fetch real-time NAV from mfapi.in
+- View total portfolio value at a glance
+
+### Privacy-First Design
+Your data, your control:
+- All expense data stored in your own Google Sheet
+- Privacy mode masks income amounts
+- Toggle visibility with a single tap
+- Export your data anytime as CSV
+
+### Voice Input Support
+Hands-free expense tracking:
+- Use voice recognition to add expenses
+- Perfect for on-the-go entries
+- Works in English (India)
+
+## Who is it for?
+
+<CardGroup cols={2}>
+  <Card title="Budget-Conscious Users" icon="piggy-bank">
+    Track daily spending against your budget with visual progress indicators and smart insights.
+  </Card>
+  <Card title="Investors" icon="chart-line">
+    Monitor both your liquid funds and mutual fund investments in one unified dashboard.
+  </Card>
+  <Card title="Tech-Savvy Individuals" icon="code">
+    Self-hosted solution with full control over your data and customizable components.
+  </Card>
+  <Card title="Privacy Advocates" icon="shield">
+    Keep your financial data in your own Google Sheet, not on third-party servers.
+  </Card>
+</CardGroup>
+
+## Architecture Overview
+
+SpendWisely George is built on a modern, modular architecture:
+
+```mermaid
+graph TD
+    A[PWA Frontend<br/>HTML/TailwindCSS] --> B[FastAPI Backend<br/>Python server.py]
+    B --> C[Unfold CLI<br/>Go Binary]
+    C --> D[Fold Money API]
+    A --> E[Google Apps Script]
+    E --> F[Google Sheets]
+    E --> G[Gemini AI API]
+    B --> H[mfapi.in<br/>Mutual Fund NAV]
+```
+
+### Technology Stack
+
+- **Frontend**: HTML/JavaScript PWA with TailwindCSS and Chart.js
+- **Backend**: Python FastAPI server with CORS support
+- **Bank Sync**: Go-based "Unfold" CLI tool for Fold Money integration
+- **Data Storage**: Google Apps Script with Google Sheets as database
+- **AI Processing**: Google Gemini Flash (latest) for natural language understanding
+- **Portfolio Data**: Real-time mutual fund NAV from mfapi.in public API
+
+## Data Flow
+
+<Steps>
+  <Step title="User Input">
+    User enters expense via voice or text input (e.g., "Coffee 200")
+  </Step>
+  <Step title="AI Processing">
+    Google Apps Script sends the text to Gemini AI with historical context
+  </Step>
+  <Step title="Intelligent Parsing">
+    Gemini extracts description, amount, category, and generates insights
+  </Step>
+  <Step title="Storage">
+    Parsed transaction is saved to Google Sheet with timestamp
+  </Step>
+  <Step title="Real-time Update">
+    Frontend refreshes to show new balance and transaction list
+  </Step>
+</Steps>
+
+## Why SpendWisely George?
+
+<Note>
+  Unlike traditional expense trackers that lock your data in proprietary formats, George stores everything in a Google Sheet you own. You can view, edit, or export your data anytime—no vendor lock-in.
+</Note>
+
+**Smart by Default**: Every expense entry learns from your history. George knows your usual coffee costs $50, so when you enter $500, it asks if that's correct.
+
+**Context-Aware**: Ask George questions like "How much did I spend on food last week?" and get instant answers based on your actual spending data.
+
+**Fully Self-Hosted**: Run the backend server on your own infrastructure (Render, Railway, or local) for complete control.
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="Quick Start" icon="rocket" href="/quickstart">
+    Get up and running in 5 minutes with our step-by-step guide
+  </Card>
+  <Card title="Installation" icon="download" href="/installation">
+    Detailed installation instructions for all components
+  </Card>
+</CardGroup>
